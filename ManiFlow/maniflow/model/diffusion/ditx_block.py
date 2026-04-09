@@ -53,6 +53,17 @@ class AdaptiveLayerNorm(nn.Module):
 
         return x
 
+class AttnScore(nn.Module):
+    def __init__(self):
+        super().__init__()
+        
+    def forward(self, q, k, mask):
+        attn = q @ k.transpose(-2, -1)
+        if mask is not None:
+            attn = attn.masked_fill_(mask.logical_not(), float('-inf'))
+        attn = attn.softmax(dim=-1)
+        return attn
+
 class CrossAttention(nn.Module):
     """
     A cross-attention layer with flash attention.
@@ -82,6 +93,8 @@ class CrossAttention(nn.Module):
         self.attn_drop = nn.Dropout(attn_drop)
         self.proj = nn.Linear(dim, dim)
         self.proj_drop = nn.Dropout(proj_drop)
+
+        self.attn_score = AttnScore()
     
     def forward(self, x: torch.Tensor, c: torch.Tensor, 
                 mask: None) -> torch.Tensor:
@@ -108,9 +121,10 @@ class CrossAttention(nn.Module):
         else:
             q = q * self.scale
             attn = q @ k.transpose(-2, -1)
-            if mask is not None:
-                attn = attn.masked_fill_(mask.logical_not(), float('-inf'))
-            attn = attn.softmax(dim=-1)
+            # if mask is not None:
+            #     attn = attn.masked_fill_(mask.logical_not(), float('-inf'))
+            # attn = attn.softmax(dim=-1)
+            attn = self.attn_score(q, k, mask)
             if self.attn_drop.p > 0:
                 attn = self.attn_drop(attn)
             x = attn @ v
